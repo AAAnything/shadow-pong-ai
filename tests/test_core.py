@@ -16,6 +16,17 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(middle[1], 375.)
         np.testing.assert_array_equal(camera_paddle_position(shoulder+[10, 10], shoulder, 1.5), [1065, 650])
 
+    def test_calibration_centers_raised_or_lowered_neutral_hand(self):
+        shoulder = np.array([.5, 0.])
+        for neutral_y in [-1., -.4, .2, .9]:
+            neutral = np.array([.1, neutral_y])
+            middle = camera_paddle_position(shoulder+neutral, shoulder, 1.5, neutral)
+            raised = camera_paddle_position(shoulder+neutral-[0, .4], shoulder, 1.5, neutral)
+            lowered = camera_paddle_position(shoulder+neutral+[0, .4], shoulder, 1.5, neutral)
+            self.assertAlmostEqual(middle[1], 375.)
+            self.assertEqual(raised[1], 100.)
+            self.assertEqual(lowered[1], 650.)
+
     def test_retarget_batch_and_identity(self):
         x, target = synthetic(3, 1)
         self.assertEqual(target.shape, (3, 8, 6, 2))

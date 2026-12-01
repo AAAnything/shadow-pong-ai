@@ -10,11 +10,10 @@ from .avatar import draw_avatar
 WIDTH, HEIGHT = 1100, 720
 
 
-def camera_paddle_position(wrist, shoulder, sensitivity):
-    # Map the natural shoulder-to-hanging-hand range onto the entire playfield.
+def camera_paddle_position(wrist, shoulder, sensitivity, neutral=(0., .5)):
+    # Center the playfield on the user's calibrated, comfortable hand position.
     relative = np.asarray(wrist)-np.asarray(shoulder)
-    fraction = (relative-[-.8, 0.])/[1.6, 1.]
-    fraction = np.clip(.5 + (fraction-.5)*sensitivity, 0., 1.)
+    fraction = np.clip(.5 + (relative-neutral)/[1.6, 1.]*sensitivity, 0., 1.)
     return np.array([500., 100.]) + fraction * [WIDTH-535., HEIGHT-170.]
 
 
@@ -80,6 +79,8 @@ def main():
     window = "Shadow Pong"
     mouse = np.array([850., 350.])
     history = deque(maxlen=8)
+    neutral_samples = []
+    neutral = np.array([0., .5])
     ball = Ball()
     previous = None
     last_time = time.perf_counter()
@@ -100,7 +101,7 @@ def main():
             if camera:
                 points = camera.read()
             tracked = points is not None
-            calibrating = camera is not None and len(camera.arm_tracker.scales) < 20
+            calibrating = camera is not None and (len(camera.arm_tracker.scales) < 20 or len(neutral_samples) < 20)
             if tracked:
                 history.append(np.r_[points.flatten(), args.ratio].astype(np.float32))
                 if model:
@@ -117,7 +118,10 @@ def main():
                     screen[[3, 5]] = screen[1] + (output[[3, 5]]-output[1])*150*args.sensitivity
                 paddle = np.clip(screen[5], [500, 100], [WIDTH-35, HEIGHT-70])
                 if camera:
-                    paddle = camera_paddle_position(output[5], output[1], args.sensitivity)
+                    if len(neutral_samples) < 20:
+                        neutral_samples.append((output[5]-output[1]).copy())
+                        neutral = np.median(neutral_samples, axis=0)
+                    paddle = camera_paddle_position(output[5], output[1], args.sensitivity, neutral)
                 if previous is None:
                     previous = paddle.copy()
                 if not paused and not calibrating:
@@ -130,7 +134,7 @@ def main():
             cv2.line(image, (20, 65), (20, HEIGHT-15), (100, 180, 230), 6)
             cv2.circle(image, tuple(ball.position.astype(int)), 12, (90, 210, 255), -1, cv2.LINE_AA)
             mode = model.kind.upper() if model else "RULE"
-            status = "TRACKING LOST - paused" if not tracked else "CALIBRATING - hold still" if calibrating else "PAUSED" if paused else "PLAY"
+            status = "TRACKING LOST - paused" if not tracked else "CALIBRATING - comfortable hand position" if calibrating else "PAUSED" if paused else "PLAY"
             gain = f"   Gain {args.sensitivity:.1f}x" if camera else ""
             cv2.putText(image, f"SHADOW PONG   {ball.score} hits   {mode}   {status}{gain}", (35, 36), cv2.FONT_HERSHEY_SIMPLEX, .7, (235, 235, 235), 1, cv2.LINE_AA)
             cv2.putText(image, "Right hand | +/- sensitivity | C calibrate | SPACE pause | R reset | ESC exit", (40, HEIGHT-20), cv2.FONT_HERSHEY_SIMPLEX, .55, (175, 175, 175), 1, cv2.LINE_AA)
@@ -148,6 +152,7 @@ def main():
             if key == ord("c") and camera:
                 camera.arm_tracker.recalibrate()
                 history.clear()
+                neutral_samples.clear()
                 previous = None
             if key == 32:
                 paused = not paused
