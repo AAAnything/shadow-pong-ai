@@ -7,6 +7,12 @@ import numpy as np
 from .motion import retarget
 
 WIDTH, HEIGHT = 1100, 720
+# One shoulder-width of wrist motion becomes this many pixels. 150 left the
+# paddle in a short band while the ball used the full table.
+POSE_SCALE = 340.0
+POSE_ORIGIN = np.array([620.0, 130.0])
+PLAY_ORIGIN = np.array([28.0, 58.0])
+PLAY_SPAN = np.array([WIDTH - 56.0, HEIGHT - 100.0])
 
 
 class Ball:
@@ -70,6 +76,9 @@ def main():
     history = deque(maxlen=8)
     ball = Ball()
     previous = None
+    last_points = None
+    last_hand = 5
+    missed = 0
     last_time = time.perf_counter()
     paused = False
     frames = 0
@@ -84,21 +93,37 @@ def main():
             last_time = now
             image = np.full((HEIGHT, WIDTH, 3), (28, 22, 18), dtype=np.uint8)
             points = np.array([[-.5, 0], [.5, 0], [-.8, .5], [.8, .5], [-1, 1], [1, 1]], np.float32)
-            points[5] = (mouse-[790, 260])/150
+            points[5] = (mouse - POSE_ORIGIN) / POSE_SCALE
+            preview = None
+            pose_status = ""
+            hand_index = 5
             if camera:
-                points = camera.read()
+                seen, hand_index, preview, pose_status = camera.read()
+                if seen is None and last_points is not None and missed < 6:
+                    missed += 1
+                    points = last_points
+                    hand_index = last_hand
+                else:
+                    points = seen
+                    if seen is not None:
+                        missed = 0
+                        last_points = seen
+                        last_hand = hand_index
             tracked = points is not None
             if tracked:
-                history.append(np.r_[points.flatten(), args.ratio].astype(np.float32))
-                if model:
-                    import torch
-                    inputs = np.stack([history[0]]*(8-len(history)) + list(history))
-                    with torch.no_grad():
-                        output = model(torch.from_numpy(inputs)[None])[0, -1].numpy()
+                if camera:
+                    screen = points * PLAY_SPAN + PLAY_ORIGIN
                 else:
-                    output = retarget(points, args.ratio)
-                screen = output*150 + [790, 260]
-                paddle = np.clip(screen[5], [500, 100], [WIDTH-35, HEIGHT-70])
+                    history.append(np.r_[points.flatten(), args.ratio].astype(np.float32))
+                    if model:
+                        import torch
+                        inputs = np.stack([history[0]]*(8-len(history)) + list(history))
+                        with torch.no_grad():
+                            output = model(torch.from_numpy(inputs)[None])[0, -1].numpy()
+                    else:
+                        output = retarget(points, args.ratio)
+                    screen = output * POSE_SCALE + POSE_ORIGIN
+                paddle = np.clip(screen[hand_index], [28, 70], [WIDTH - 28, HEIGHT - 42])
                 if previous is None:
                     previous = paddle.copy()
                 if not paused:
@@ -113,9 +138,18 @@ def main():
             cv2.line(image, (20, 65), (20, HEIGHT-15), (100, 180, 230), 6)
             cv2.circle(image, tuple(ball.position.astype(int)), 12, (90, 210, 255), -1, cv2.LINE_AA)
             mode = model.kind.upper() if model else "RULE"
-            status = "TRACKING LOST - paused" if not tracked else "PAUSED" if paused else "PLAY"
+            if not tracked and pose_status == "hands_out":
+                status = "MOVE BACK - show a hand"
+            elif not tracked:
+                status = "TRACKING LOST - paused"
+            elif paused:
+                status = "PAUSED"
+            else:
+                status = "PLAY"
+            if preview is not None:
+                image[48:48 + preview.shape[0], 24:24 + preview.shape[1]] = preview
             cv2.putText(image, f"SHADOW PONG   {ball.score} hits   {mode}   {status}", (35, 36), cv2.FONT_HERSHEY_SIMPLEX, .7, (235, 235, 235), 1, cv2.LINE_AA)
-            cv2.putText(image, "Move right hand / mouse | SPACE pause | R reset | ESC exit", (40, HEIGHT-20), cv2.FONT_HERSHEY_SIMPLEX, .55, (175, 175, 175), 1, cv2.LINE_AA)
+            cv2.putText(image, "Hand in the preview moves the paddle to the same spot | SPACE pause | R reset | ESC exit", (40, HEIGHT-20), cv2.FONT_HERSHEY_SIMPLEX, .5, (175, 175, 175), 1, cv2.LINE_AA)
             cv2.imshow(window, image)
             frames += 1
             key = cv2.waitKey(1) & 255
