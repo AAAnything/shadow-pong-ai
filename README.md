@@ -47,7 +47,9 @@ python -m venv .venv
 
 完成准备后也可以双击 scripts/camera.cmd。默认摄像头编号为 0，多摄像头设备可以更换为 1。站在摄像头前，保持肩、肘、腕入镜，屏幕右侧的手控制球拍。角色绘制采用镜像坐标，画面在本机处理。
 
-关键点置信度低或身体离开画面时，程序显示 TRACKING LOST 并暂停来球，重新检测到有效姿态后恢复。可追加 --ratio 1.2 调整角色手臂比例，支持范围为 0.8～1.3。
+摄像头坐标经过速度自适应低通滤波，静止时加强平滑，快速挥拍时提高跟随速度。短于 150 毫秒的检测缺失保持上一位置，持续缺失时显示 TRACKING LOST 并暂停来球。重新检测到有效姿态后恢复。首次检测时固定左右关节顺序，减少转身时角色突然翻转。可追加 --ratio 1.2 调整角色手臂比例，支持范围为 0.8～1.3。
+
+该滤波是摄像头输入的工程处理。后续模型对比应保持各组滤波设置一致，并另外测量它对延迟的影响。
 
 姿态模型从 Google 官方地址下载到 assets/，不随仓库提交。接口依据 [MediaPipe Pose Landmarker 官方文档](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker?tab=Python)。
 
@@ -111,6 +113,7 @@ shadow-pong/
 │  ├─ game.py                角色绘制、球拍碰撞和游戏入口
 │  ├─ camera.py              姿态输入及模型下载
 │  └─ motion.py              模型、损失函数、训练及评测
+│     tracking.py            摄像头坐标抗抖动
 ├─ scripts/                 Windows 启动脚本
 ├─ tests/                   核心行为测试
 ├─ requirements.txt         游戏及训练依赖
