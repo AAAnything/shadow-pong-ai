@@ -54,10 +54,13 @@ def main():
     parser.add_argument("--camera", type=int)
     parser.add_argument("--checkpoint")
     parser.add_argument("--ratio", type=float, default=1.)
+    parser.add_argument("--sensitivity", type=float, default=1.5, help="Camera motion gain, from 0.5 to 3.0")
     parser.add_argument("--frames", type=int, default=0, help="Close after N frames for a GUI smoke check")
     args = parser.parse_args()
     if not .8 <= args.ratio <= 1.3:
         parser.error("ratio must be between 0.8 and 1.3")
+    if not .5 <= args.sensitivity <= 3.:
+        parser.error("sensitivity must be between 0.5 and 3.0")
     model = None
     if args.checkpoint:
         from .motion import load_model
@@ -102,6 +105,8 @@ def main():
                 screen = output*150 + [790, 260]
                 # Keep the idle arm and torso fixed, including learned-model mode.
                 screen[[0, 1, 2, 4]] = np.array([[-.5, 0], [.5, 0], [-.7, .6], [-.6, 1.2]])*150 + [790, 260]
+                if camera:
+                    screen[[3, 5]] = screen[1] + (output[[3, 5]]-output[1])*150*args.sensitivity
                 paddle = np.clip(screen[5], [500, 100], [WIDTH-35, HEIGHT-70])
                 if previous is None:
                     previous = paddle.copy()
@@ -116,8 +121,9 @@ def main():
             cv2.circle(image, tuple(ball.position.astype(int)), 12, (90, 210, 255), -1, cv2.LINE_AA)
             mode = model.kind.upper() if model else "RULE"
             status = "TRACKING LOST - paused" if not tracked else "CALIBRATING - hold still" if calibrating else "PAUSED" if paused else "PLAY"
-            cv2.putText(image, f"SHADOW PONG   {ball.score} hits   {mode}   {status}", (35, 36), cv2.FONT_HERSHEY_SIMPLEX, .7, (235, 235, 235), 1, cv2.LINE_AA)
-            cv2.putText(image, "Move right hand | C calibrate | SPACE pause | R reset | ESC exit", (40, HEIGHT-20), cv2.FONT_HERSHEY_SIMPLEX, .55, (175, 175, 175), 1, cv2.LINE_AA)
+            gain = f"   Gain {args.sensitivity:.1f}x" if camera else ""
+            cv2.putText(image, f"SHADOW PONG   {ball.score} hits   {mode}   {status}{gain}", (35, 36), cv2.FONT_HERSHEY_SIMPLEX, .7, (235, 235, 235), 1, cv2.LINE_AA)
+            cv2.putText(image, "Right hand | +/- sensitivity | C calibrate | SPACE pause | R reset | ESC exit", (40, HEIGHT-20), cv2.FONT_HERSHEY_SIMPLEX, .55, (175, 175, 175), 1, cv2.LINE_AA)
             cv2.imshow(window, image)
             frames += 1
             key = cv2.waitKey(1) & 255
@@ -125,6 +131,10 @@ def main():
                 break
             if key == ord("r"):
                 ball.reset()
+            if camera and key in (ord("+"), ord("="), ord("-")):
+                change = -.1 if key == ord("-") else .1
+                args.sensitivity = float(np.clip(round(args.sensitivity+change, 1), .5, 3.))
+                previous = None
             if key == ord("c") and camera:
                 camera.arm_tracker.recalibrate()
                 history.clear()
