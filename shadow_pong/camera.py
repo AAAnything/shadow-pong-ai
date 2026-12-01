@@ -17,7 +17,8 @@ class CameraPose:
             raise FileNotFoundError("Run python -m shadow_pong.camera to download the pose model.")
         self.mp = mp
         options = mp.tasks.vision.PoseLandmarkerOptions(
-            base_options=mp.tasks.BaseOptions(model_asset_path=str(MODEL)),
+            # Read through Python so native loaders never receive a Windows Unicode path.
+            base_options=mp.tasks.BaseOptions(model_asset_buffer=MODEL.read_bytes()),
             running_mode=mp.tasks.vision.RunningMode.VIDEO,
         )
         self.landmarker = mp.tasks.vision.PoseLandmarker.create_from_options(options)
