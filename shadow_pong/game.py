@@ -89,6 +89,7 @@ def main():
             if camera:
                 points = camera.read()
             tracked = points is not None
+            calibrating = camera is not None and len(camera.arm_tracker.scales) < 20
             if tracked:
                 history.append(np.r_[points.flatten(), args.ratio].astype(np.float32))
                 if model:
@@ -99,10 +100,12 @@ def main():
                 else:
                     output = retarget(points, args.ratio)
                 screen = output*150 + [790, 260]
+                # Keep the idle arm and torso fixed, including learned-model mode.
+                screen[[0, 1, 2, 4]] = np.array([[-.5, 0], [.5, 0], [-.7, .6], [-.6, 1.2]])*150 + [790, 260]
                 paddle = np.clip(screen[5], [500, 100], [WIDTH-35, HEIGHT-70])
                 if previous is None:
                     previous = paddle.copy()
-                if not paused:
+                if not paused and not calibrating:
                     ball.update(dt, paddle, previous)
                 previous = paddle.copy()
                 draw_avatar(image, screen, paddle)
@@ -112,9 +115,9 @@ def main():
             cv2.line(image, (20, 65), (20, HEIGHT-15), (100, 180, 230), 6)
             cv2.circle(image, tuple(ball.position.astype(int)), 12, (90, 210, 255), -1, cv2.LINE_AA)
             mode = model.kind.upper() if model else "RULE"
-            status = "TRACKING LOST - paused" if not tracked else "PAUSED" if paused else "PLAY"
+            status = "TRACKING LOST - paused" if not tracked else "CALIBRATING - hold still" if calibrating else "PAUSED" if paused else "PLAY"
             cv2.putText(image, f"SHADOW PONG   {ball.score} hits   {mode}   {status}", (35, 36), cv2.FONT_HERSHEY_SIMPLEX, .7, (235, 235, 235), 1, cv2.LINE_AA)
-            cv2.putText(image, "Move right hand / mouse | SPACE pause | R reset | ESC exit", (40, HEIGHT-20), cv2.FONT_HERSHEY_SIMPLEX, .55, (175, 175, 175), 1, cv2.LINE_AA)
+            cv2.putText(image, "Move right hand | C calibrate | SPACE pause | R reset | ESC exit", (40, HEIGHT-20), cv2.FONT_HERSHEY_SIMPLEX, .55, (175, 175, 175), 1, cv2.LINE_AA)
             cv2.imshow(window, image)
             frames += 1
             key = cv2.waitKey(1) & 255
@@ -122,6 +125,10 @@ def main():
                 break
             if key == ord("r"):
                 ball.reset()
+            if key == ord("c") and camera:
+                camera.arm_tracker.recalibrate()
+                history.clear()
+                previous = None
             if key == 32:
                 paused = not paused
     finally:

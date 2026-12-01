@@ -22,14 +22,14 @@ class CameraLoadingTests(unittest.TestCase):
 
     def test_short_tracking_loss_holds_position_then_resets(self):
         import numpy as np
-        from shadow_pong.tracking import PoseFilter
+        from shadow_pong.tracking import RightArmTracker
         source = camera.CameraPose.__new__(camera.CameraPose)
-        source.filter = PoseFilter()
+        source.arm_tracker = RightArmTracker()
         source.last_points = np.ones((6, 2), dtype=np.float32)
         source.last_valid_time = 1.
         np.testing.assert_array_equal(source.missing(1.1), source.last_points)
         self.assertIsNone(source.missing(1.2))
-        self.assertIsNone(source.filter.position)
+        self.assertIsNone(source.arm_tracker.filter.position)
 
 
 if __name__ == "__main__":
