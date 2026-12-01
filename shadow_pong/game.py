@@ -5,6 +5,7 @@ import time
 import cv2
 import numpy as np
 from .motion import retarget
+from .avatar import draw_avatar
 
 WIDTH, HEIGHT = 1100, 720
 
@@ -104,9 +105,7 @@ def main():
                 if not paused:
                     ball.update(dt, paddle, previous)
                 previous = paddle.copy()
-                for a, b in [(0, 1), (0, 2), (2, 4), (1, 3), (3, 5)]:
-                    cv2.line(image, tuple(screen[a].astype(int)), tuple(screen[b].astype(int)), (210, 205, 195), 12, cv2.LINE_AA)
-                cv2.rectangle(image, tuple((paddle-[8, 52]).astype(int)), tuple((paddle+[8, 52]).astype(int)), (130, 230, 90), -1)
+                draw_avatar(image, screen, paddle)
             else:
                 history.clear()
                 previous = None
