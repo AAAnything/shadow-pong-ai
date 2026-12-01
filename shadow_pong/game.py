@@ -10,6 +10,14 @@ from .avatar import draw_avatar
 WIDTH, HEIGHT = 1100, 720
 
 
+def camera_paddle_position(wrist, shoulder, sensitivity):
+    # Map the natural shoulder-to-hanging-hand range onto the entire playfield.
+    relative = np.asarray(wrist)-np.asarray(shoulder)
+    fraction = (relative-[-.8, 0.])/[1.6, 1.]
+    fraction = np.clip(.5 + (fraction-.5)*sensitivity, 0., 1.)
+    return np.array([500., 100.]) + fraction * [WIDTH-535., HEIGHT-170.]
+
+
 class Ball:
     def __init__(self):
         self.reset()
@@ -108,6 +116,8 @@ def main():
                 if camera:
                     screen[[3, 5]] = screen[1] + (output[[3, 5]]-output[1])*150*args.sensitivity
                 paddle = np.clip(screen[5], [500, 100], [WIDTH-35, HEIGHT-70])
+                if camera:
+                    paddle = camera_paddle_position(output[5], output[1], args.sensitivity)
                 if previous is None:
                     previous = paddle.copy()
                 if not paused and not calibrating:

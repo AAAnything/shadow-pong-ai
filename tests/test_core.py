@@ -1,11 +1,21 @@
 import unittest
 import numpy as np
 import torch
-from shadow_pong.game import Ball
+from shadow_pong.game import Ball, camera_paddle_position
 from shadow_pong.motion import MotionModel, loss_function, retarget, synthetic
 
 
 class CoreTests(unittest.TestCase):
+    def test_camera_hand_can_cover_full_vertical_playfield(self):
+        shoulder = np.array([.5, 0.])
+        raised = camera_paddle_position(shoulder+[0, .1], shoulder, 1.5)
+        lowered = camera_paddle_position(shoulder+[0, .9], shoulder, 1.5)
+        middle = camera_paddle_position(shoulder+[0, .5], shoulder, 1.5)
+        self.assertEqual(raised[1], 100.)
+        self.assertEqual(lowered[1], 650.)
+        self.assertEqual(middle[1], 375.)
+        np.testing.assert_array_equal(camera_paddle_position(shoulder+[10, 10], shoulder, 1.5), [1065, 650])
+
     def test_retarget_batch_and_identity(self):
         x, target = synthetic(3, 1)
         self.assertEqual(target.shape, (3, 8, 6, 2))
